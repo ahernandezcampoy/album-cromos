@@ -1,10 +1,22 @@
 <template>
   <div class="max-w-6xl mx-auto space-y-6">
-    <div class="flex justify-between items-center">
-      <h2 class="text-2xl font-bold text-gray-800">Mis Colecciones</h2>
+    <div class="flex flex-wrap justify-between items-center gap-4">
+      <div class="flex items-center gap-3">
+        <h2 class="text-2xl font-bold text-gray-800">
+          {{ isArchiveView ? 'Álbumes Archivados' : 'Mis Colecciones' }}
+        </h2>
+        <span 
+          v-if="!loading" 
+          class="bg-gray-200 text-gray-700 text-xs font-bold px-2.5 py-0.5 rounded-full"
+        >
+          {{ collections.length }}
+        </span>
+      </div>
+
       <button 
+        v-if="!isArchiveView"
         @click="$emit('create')" 
-        class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-4 py-2 rounded-xl shadow transition"
+        class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-4 py-2 rounded-xl shadow transition cursor-pointer"
       >
         + Nueva Colección
       </button>
@@ -15,10 +27,16 @@
     </div>
 
     <div v-else-if="collections.length === 0" class="bg-white p-12 rounded-2xl text-center border border-gray-200">
-      <p class="text-gray-500 mb-4 text-lg">Aún no has creado ninguna colección de cromos.</p>
+      <p class="text-gray-500 mb-4 text-lg">
+        {{ isArchiveView 
+          ? 'No tienes ningún álbum archivado.' 
+          : 'Aún no has creado ninguna colección de cromos.' 
+        }}
+      </p>
       <button 
+        v-if="!isArchiveView"
         @click="$emit('create')" 
-        class="bg-blue-600 text-white font-bold px-5 py-2.5 rounded-xl shadow hover:bg-blue-700 transition"
+        class="bg-blue-600 text-white font-bold px-5 py-2.5 rounded-xl shadow hover:bg-blue-700 transition cursor-pointer"
       >
         Crear la primera colección
       </button>
@@ -31,7 +49,7 @@
         class="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col justify-between"
       >
         <div class="p-5 flex gap-4">
-          <!-- Portada -->
+          <!-- Portada clicable -->
           <img 
             v-if="col.image_url" 
             :src="col.image_url" 
@@ -73,19 +91,40 @@
           </div>
         </div>
 
-        <!-- Acciones -->
-        <div class="bg-gray-50 px-5 py-3 border-t border-gray-100 flex justify-between items-center">
-          <button 
-            @click="$emit('edit', col.id)" 
-            class="text-xs font-bold text-gray-600 hover:text-blue-600 transition flex items-center gap-1"
-          >
-            ✏️ Editar
-          </button>
+        <!-- Barra de acciones de tarjeta -->
+        <div class="bg-gray-50 px-4 py-3 border-t border-gray-100 flex justify-between items-center gap-2">
+          <div class="flex items-center gap-3">
+            <button 
+              @click="$emit('edit', col.id)" 
+              title="Editar colección"
+              class="text-xs font-bold text-gray-600 hover:text-blue-600 transition cursor-pointer"
+            >
+              ✏️ Editar
+            </button>
+
+            <button 
+              @click="toggleArchive(col)" 
+              :title="isArchiveView ? 'Restaurar a la lista principal' : 'Archivar colección'"
+              class="text-xs font-bold text-gray-600 hover:text-amber-600 transition cursor-pointer"
+            >
+              {{ isArchiveView ? '📤 Restaurar' : '📦 Archivar' }}
+            </button>
+
+            <button 
+              @click="deleteCollection(col)" 
+              title="Eliminar colección permanentemente"
+              aria-label="Eliminar colección"
+              class="text-xs font-bold text-gray-400 hover:text-red-600 transition cursor-pointer"
+            >
+              🗑️
+            </button>
+          </div>
+
           <button 
             @click="$emit('select', col.id)" 
-            class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-1.5 rounded-lg transition"
+            class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg transition cursor-pointer flex-shrink-0"
           >
-            Abrir Álbum →
+            Abrir →
           </button>
         </div>
       </div>
@@ -94,8 +133,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { supabase } from '../supabase'
+
+const props = defineProps({
+  isArchiveView: {
+    type: Boolean,
+    default: false
+  }
+})
 
 defineEmits(['select', 'create', 'edit'])
 
@@ -108,13 +154,12 @@ const loadCollections = async () => {
     const { data: cols, error: colErr } = await supabase
       .from('collections')
       .select('*')
+      .eq('is_archived', props.isArchiveView)
       .order('created_at', { ascending: false })
 
     if (colErr) throw colErr
 
-    // Calcular progreso para cada colección
     const collectionsWithProgress = await Promise.all((cols || []).map(async (col) => {
-      // 1. Grupos especiales
       const { data: groups } = await supabase
         .from('special_groups')
         .select('total')
@@ -123,7 +168,6 @@ const loadCollections = async () => {
       const totalSpecial = (groups || []).reduce((acc, g) => acc + g.total, 0)
       const totalStickers = col.total_regular + totalSpecial
 
-      // 2. Progreso conseguido
       const { data: prog } = await supabase
         .from('progress')
         .select('acquired')
@@ -147,5 +191,42 @@ const loadCollections = async () => {
   }
 }
 
+const toggleArchive = async (col) => {
+  const newStatus = !col.is_archived
+  try {
+    const { error } = await supabase
+      .from('collections')
+      .update({ is_archived: newStatus })
+      .eq('id', col.id)
+
+    if (error) throw error
+    collections.value = collections.value.filter(c => c.id !== col.id)
+  } catch (err) {
+    console.error('Error actualizando estado de archivo:', err)
+    alert('No se pudo cambiar el estado del álbum.')
+  }
+}
+
+const deleteCollection = async (col) => {
+  const confirmed = window.confirm(
+    `¿Seguro que quieres eliminar "${col.title}"? Se borrarán todos sus cromos y progreso de forma permanente.`
+  )
+  if (!confirmed) return
+
+  try {
+    const { error } = await supabase
+      .from('collections')
+      .delete()
+      .eq('id', col.id)
+
+    if (error) throw error
+    collections.value = collections.value.filter(c => c.id !== col.id)
+  } catch (err) {
+    console.error('Error eliminando colección:', err)
+    alert('No se pudo eliminar la colección.')
+  }
+}
+
 onMounted(loadCollections)
+watch(() => props.isArchiveView, loadCollections)
 </script>
