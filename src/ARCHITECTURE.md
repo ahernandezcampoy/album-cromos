@@ -27,4 +27,4 @@ album-cromos/
     └── components/
         ├── CollectionList.vue      # Catálogo inicial de álbumes con portadas clicables y porcentaje de progreso
         ├── CollectionForm.vue      # Formulario unificado de creación y edición de colecciones y grupos especiales
-        └── AlbumGrid.vue           # Vista de álbum: cabecera, filtros, bloques separados (regulares/especiales), marcado optimista, exportación de faltas y scroll-to-top
+        └── AlbumGrid.vue           # Vista de álbum: cabecera, filtros, bloques separados (regulares/especiales), marcado optimista, exportación de faltas y scroll-to-top 
