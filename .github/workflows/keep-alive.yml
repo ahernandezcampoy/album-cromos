@@ -2,9 +2,7 @@ name: Keep Supabase Alive
 
 on:
   schedule:
-    # Se ejecuta cada 4 días a las 09:00 UTC
     - cron: '0 9 */4 * *'
-  # Permite lanzarlo manualmente desde GitHub para probarlo
   workflow_dispatch:
 
 jobs:
@@ -12,9 +10,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Consultar tabla collections en esquema album-cromos
+        env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          curl -f -s -o /dev/null \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" \
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "Error: Faltan los secretos SUPABASE_URL o SUPABASE_ANON_KEY en GitHub."
+            exit 1
+          fi
+
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: $KEY" \
+            -H "Authorization: Bearer $KEY" \
             -H "Accept-Profile: album-cromos" \
-            "${{ secrets.SUPABASE_URL }}/rest/v1/collections?select=id&limit=1"
+            "$URL/rest/v1/collections?select=id&limit=1")
+
+          echo "Respuesta HTTP de Supabase: $STATUS"
+          if [ "$STATUS" -ne 200 ]; then
+            exit 1
+          fi
