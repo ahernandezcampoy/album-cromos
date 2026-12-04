@@ -11,19 +11,18 @@ jobs:
     steps:
       - name: Consultar tabla collections en esquema album-cromos
         env:
-          URL: ${{ secrets.SUPABASE_URL }}
-          KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          RAW_URL: ${{ secrets.SUPABASE_URL }}
+          RAW_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          URL=$(printf '%s' "$RAW_URL" | tr -d '[:space:]')
+          KEY=$(printf '%s' "$RAW_KEY" | tr -d '[:space:]')
+
           if [ -z "$URL" ] || [ -z "$KEY" ]; then
-            echo "Error: Faltan los secretos SUPABASE_URL o SUPABASE_ANON_KEY en GitHub."
+            echo "Error: SUPABASE_URL o SUPABASE_ANON_KEY están vacíos."
             exit 1
           fi
 
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -H "apikey: $KEY" \
-            -H "Authorization: Bearer $KEY" \
-            -H "Accept-Profile: album-cromos" \
-            "$URL/rest/v1/collections?select=id&limit=1")
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Accept-Profile: album-cromos" "$URL/rest/v1/collections?select=id&limit=1")
 
           echo "Respuesta HTTP de Supabase: $STATUS"
           if [ "$STATUS" -ne 200 ]; then
